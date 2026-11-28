@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The icon and logo show FTW's mark, the word FTW over the next twelve hours.
+
 ## 0.172.0-beta.1
 
 - Update FTW to [v0.172.0-beta.1](https://github.com/srcfl/ftw/releases/tag/v0.172.0-beta.1).

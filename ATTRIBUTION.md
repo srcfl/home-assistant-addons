@@ -32,7 +32,10 @@ and storage notes. The official package adapts that work as follows:
   drivers as offline recovery;
 - keeps `/data/drivers` apart from managed drivers.
 
-The FTW brand PNG comes unchanged from `srcfl/ftw/web/logo.png`.
+The retired apps' brand PNG came unchanged from `srcfl/ftw/web/logo.png`.
+The current apps' icon and logo show FTW's mark, Planbandet: the word FTW over
+a band of the next twelve hours. Both come unchanged from the brand kit's
+`ftw-icon-128.png` and `ftw-logo-card-250x100.png`.
 
 Since FTW retired the separate optimizer image, the official package builds
 from the Core image alone, mirrors the Core version, and publishes a beta and

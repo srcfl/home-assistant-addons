@@ -3,6 +3,13 @@
 ## 0.176.0-beta.1
 
 - Update FTW to [v0.176.0-beta.1](https://github.com/srcfl/ftw/releases/tag/v0.176.0-beta.1).
+- FTW's MQTT topics move from `forty-two-watts/` to `ftw/`, for example
+  `ftw/cmd/mode` and `ftw/state/plan_json`. FTW's entities follow by
+  themselves and keep their history. An automation or script that publishes or
+  subscribes to the old topics directly must change to `ftw/`.
+- The whole plan is on `ftw/state/plan_schedule_json`. This app keeps FTW's
+  API off the home network, so read the plan there instead of from
+  `/api/mpc/plan`.
 
 ## 0.175.0-beta.1
 

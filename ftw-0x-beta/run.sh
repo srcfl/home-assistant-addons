@@ -51,6 +51,23 @@ export FTW_HA_INGRESS=1
 source /usr/local/bin/mqtt-service.sh
 export_home_assistant_mqtt
 
+# Only a configured Home Assistant operator can pair the separate repair worker.
+unset FTW_CORE_REPAIR_WORKER_URL FTW_CORE_REPAIR_WORKER_TOKEN FTW_CORE_REPAIR_WORKER_CERT_SHA256
+if [[ -f /data/options.json && ! -L /data/options.json ]]; then
+  repair_pair=$(jq -er '
+    [.core_repair_worker_url, .core_repair_worker_token, .core_repair_worker_cert_sha256]
+    | select(all(.[]; type == "string"))
+    | select(.[0] | test("^https://[a-zA-Z0-9._-]+:18444$"))
+    | select(all(.[1:][]; test("^[a-f0-9]{64}$")))
+    | @tsv
+  ' /data/options.json 2>/dev/null) || repair_pair=
+  if [[ -n "${repair_pair}" ]]; then
+    IFS=$'\t' read -r FTW_CORE_REPAIR_WORKER_URL FTW_CORE_REPAIR_WORKER_TOKEN FTW_CORE_REPAIR_WORKER_CERT_SHA256 <<< "${repair_pair}"
+    export FTW_CORE_REPAIR_WORKER_URL FTW_CORE_REPAIR_WORKER_TOKEN FTW_CORE_REPAIR_WORKER_CERT_SHA256
+  fi
+  unset repair_pair
+fi
+
 exec setpriv --reuid="${runtime_uid}" --regid="${runtime_gid}" --clear-groups -- \
   /app/ftw \
   -config /data/config.yaml \

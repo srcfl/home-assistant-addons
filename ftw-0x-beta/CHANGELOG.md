@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add optional pairing for a separate, isolated Core repair worker.
+
 ## 0.182.0-beta.1
 
 - Update FTW to [v0.182.0-beta.1](https://github.com/srcfl/ftw/releases/tag/v0.182.0-beta.1).

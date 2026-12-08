@@ -1,0 +1,12 @@
+name: FTW Core repair lab
+version: "0.1.0"
+slug: ftw-core-repair
+description: Builds and tests FTW Core patches in an offline virtual machine.
+url: https://github.com/srcfl/home-assistant-addons
+stage: experimental
+arch:
+  - aarch64
+options:
+  token: ""
+schema:
+  token: password

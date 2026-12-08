@@ -21,6 +21,14 @@ panel_title: FTW
 services:
   - mqtt:want
 backup: cold
+options:
+  core_repair_worker_url: ""
+  core_repair_worker_token: ""
+  core_repair_worker_cert_sha256: ""
+schema:
+  core_repair_worker_url: str?
+  core_repair_worker_token: password?
+  core_repair_worker_cert_sha256: str?
 timeout: 60
 environment:
   FTW_HA_INGRESS: "1"

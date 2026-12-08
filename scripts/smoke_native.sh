@@ -4,7 +4,9 @@
 # config real 0.x Core rejects).
 #   Supervisor-addressed ingress, /data volume with options.json, Docker init, uid 100:101,
 #   setup wizard healthy, valid config -> /api/health, restart persistence,
-#   cold backup (stop, tar /data, restore into a fresh volume), Core death
+#   custom drivers in the addon_config folder at /config, moved there from
+#   /data/drivers, cold backup (stop, tar /data and /config, restore into
+#   fresh volumes), Core death
 #   ends the container. Supervisor here offers no MQTT broker, so the
 #   broker lookup must fail and Core must start anyway.
 set -Eeuo pipefail
@@ -13,6 +15,7 @@ port=18099
 network="ftw0x-ingress-${RANDOM}"
 proxy="ftw0x-supervisor-${RANDOM}"
 name="ftw0x-smoke-${RANDOM}"; vol="ftw0x-data-${RANDOM}"; vol2="${vol}-restored"
+cfg="ftw0x-config-${RANDOM}"; cfg2="${cfg}-restored"
 tmp="$(mktemp -d)"
 log() { printf 'smoke-native: %s\n' "$*"; }
 fail() { printf 'smoke-native: FAIL %s\n' "$*" >&2; exit 1; }
@@ -22,7 +25,7 @@ cleanup() {
   docker rm -f "${name}" >/dev/null 2>&1 || true
   docker rm -f "${proxy}" >/dev/null 2>&1 || true
   docker network rm "${network}" >/dev/null 2>&1 || true
-  docker volume rm "${vol}" "${vol2}" >/dev/null 2>&1 || true
+  docker volume rm "${vol}" "${vol2}" "${cfg}" "${cfg2}" >/dev/null 2>&1 || true
   rm -rf "${tmp}"
 }
 trap cleanup EXIT
@@ -72,12 +75,43 @@ jq -e --arg tag "${tag}" '.schema == 1 and .platform == "home_assistant" and .ki
   || fail "missing or unexpected boot observation"
 log "Core exit emits only the typed observation"
 
+# With Supervisor's addon_config mount at /config, custom drivers move from
+# /data/drivers into /config/drivers once, without overwriting or following.
+docker run --rm --network none --mount type=tmpfs,destination=/config   --mount "type=bind,source=${tmp}/core-exit,target=/app/ftw,readonly"   --entrypoint bash "${image}" -ceu '
+  mkdir -p /data/drivers/.ftw-draft /config/drivers
+  echo "-- moved" >/data/drivers/moved.lua
+  echo "-- draft" >/data/drivers/.ftw-draft/record.json
+  echo "-- same" >/data/drivers/same.lua; echo "-- same" >/config/drivers/same.lua
+  echo "-- old" >/data/drivers/clash.lua; echo "-- new" >/config/drivers/clash.lua
+  echo "-- added by samba" >/config/drivers/samba.lua
+  ln -s /etc/hostname /data/drivers/linked.lua
+  status=0; /usr/local/bin/run.sh 2>/tmp/error || status=$?
+  test "$status" = 23
+  grep -Fxq -- "-- moved" /config/drivers/moved.lua; test ! -e /data/drivers/moved.lua
+  grep -Fxq -- "-- draft" /config/drivers/.ftw-draft/record.json
+  test ! -e /data/drivers/same.lua
+  grep -Fxq -- "-- new" /config/drivers/clash.lua; grep -Fxq -- "-- old" /data/drivers/clash.lua
+  test -L /data/drivers/linked.lua; test ! -e /config/drivers/linked.lua
+  grep -q "left /data/drivers/clash.lua in place" /tmp/error
+  grep -q "left /data/drivers/linked.lua in place; it holds a link" /tmp/error
+  test -z "$(find /config/drivers -name ".ftw-moving-*")"
+  test "$(stat -c %u:%g /config/drivers/moved.lua)" = 100:101
+  test "$(stat -c %u:%g /config/drivers/samba.lua)" = 100:101
+  test "$(stat -c %u:%g /etc/hostname)" = 0:0
+'
+docker run --rm --network none --mount type=tmpfs,destination=/config   --entrypoint bash "${image}" -ceu '
+  mkdir -p /outside; ln -s /outside /config/drivers
+  if /usr/local/bin/run.sh 2>/tmp/error; then exit 1; fi
+  grep -q "/config/drivers must not be a link" /tmp/error
+'
+log "custom drivers move to /config/drivers once, without overwriting or following links"
+
 run() {
   local -a docker_args
   read -r -a docker_args <<< "${FTW_SMOKE_DOCKER_ARGS:-}"
   docker run -d --init "${docker_args[@]}" --network "${network}" --ip 172.30.33.10 \
     --add-host supervisor:172.30.32.2 -e SUPERVISOR_TOKEN=smoke-token \
-    --name "${name}" -v "$1:/data" "${image}" >/dev/null
+    --name "${name}" -v "$1:/data" -v "$2:/config" "${image}" >/dev/null
 }
 healthy() {
   for _ in $(seq 1 90); do
@@ -100,9 +134,10 @@ docker run -d --no-healthcheck --network "${network}" --ip 172.30.32.2 \
   --name "${proxy}" --entrypoint sleep "${image}" infinity >/dev/null
 
 docker volume create "${vol}" >/dev/null
+docker volume create "${cfg}" >/dev/null
 # Supervisor writes options.json into /data as root before start.
 docker run --rm -v "${vol}:/data" --entrypoint sh "${image}" -c 'echo "{}" >/data/options.json'
-run "${vol}"; healthy
+run "${vol}" "${cfg}"; healthy
 log "fresh install healthy (setup wizard); /setup -> $(http /setup)"
 docker exec "${name}" bash -ceu 'test "$FTW_SELFUPDATE_ENABLED" = 0; test "$FTW_BUNDLE" = home_assistant_addon; test "$FTW_HA_INGRESS" = 1'
 # Capture before grep: with pipefail, `cmd | grep -q` fails when grep stops
@@ -138,9 +173,12 @@ drivers: []
 api:
   port: 8080
 Y
-mkdir -p /data/drivers && echo "-- user marker" >/data/drivers/custom.lua'
+'
+# A driver added through Samba or the File editor belongs to root.
+docker exec "${name}" sh -c 'echo "-- user marker" >/config/drivers/custom.lua'
 docker restart -t 30 "${name}" >/dev/null; healthy
 [[ "$(http /api/health)" == 200 ]] || fail "/api/health after config"
+docker exec "${name}" sh -ec 'test "$(stat -c %u:%g /config/drivers/custom.lua)" = 100:101'
 log "configured Core: /api/health -> 200"
 # Exercise the shipped worker as the same unprivileged user as Core.
 worker=$(docker exec -u 100:101 "${name}" sh -c 'printf '\''{"type":"handshake"}\n'\'' | /app/optimizer/native/bundle/ftw-solver-linux-$(dpkg --print-architecture)')
@@ -159,21 +197,26 @@ stats "after ${FTW_SMOKE_SOAK_S:-0}s"
 docker exec "${name}" test -f /data/state.db || log "note: no state.db yet"
 docker exec "${name}" ls /data
 
-log "cold backup: stop, tar /data, restore into a fresh volume"
+log "cold backup: stop, tar /data and /config, restore into fresh volumes"
 docker stop -t 60 "${name}" >/dev/null
 [[ "$(docker inspect -f '{{.State.ExitCode}}' "${name}")" == 0 ]] || fail "clean stop exit code"
 t0=$(date +%s.%N)
 docker run --rm -v "${vol}:/data:ro" -v "${tmp}:/b" --entrypoint tar "${image}" -C /data -czpf /b/backup.tgz .
+docker run --rm -v "${cfg}:/config:ro" -v "${tmp}:/b" --entrypoint tar "${image}" -C /config -czpf /b/config.tgz .
 log "cold backup: $(du -h "${tmp}/backup.tgz" | cut -f1) in $(echo "$(date +%s.%N) - ${t0}" | bc | cut -c1-5)s (tar+gzip, Supervisor's own format differs)"
 docker rm "${name}" >/dev/null
 docker volume create "${vol2}" >/dev/null
+docker volume create "${cfg2}" >/dev/null
 docker run --rm -v "${vol2}:/data" -v "${tmp}:/b" --entrypoint tar "${image}" -C /data -xzpf /b/backup.tgz
+docker run --rm -v "${cfg2}:/config" -v "${tmp}:/b" --entrypoint tar "${image}" -C /config -xzpf /b/config.tgz
 # Match a real Supervisor/securetar restore, rather than tar's preserved uid.
 docker run --rm -v "${vol2}:/data" --entrypoint sh "${image}" -ec \
   'find -P /data -xdev -exec chown --no-dereference 0:0 {} +; find -P /data -xdev -type f -exec chmod 0644 {} +'
-run "${vol2}"; healthy
+docker run --rm -v "${cfg2}:/config" --entrypoint sh "${image}" -ec   'find -P /config -xdev -exec chown --no-dereference 0:0 {} +; find -P /config -xdev -type f -exec chmod 0644 {} +'
+run "${vol2}" "${cfg2}"; healthy
 [[ "$(http /api/health)" == 200 ]] || fail "/api/health after restore"
-docker exec "${name}" grep -Fxq -- '-- user marker' /data/drivers/custom.lua || fail "user driver lost"
+docker exec "${name}" grep -Fxq -- '-- user marker' /config/drivers/custom.lua || fail "user driver lost"
+docker exec "${name}" sh -ec 'test "$(stat -c %u:%g /config/drivers/custom.lua)" = 100:101' || fail "restored driver owner"
 docker exec "${name}" grep -q 'HA smoke' /data/config.yaml || fail "config lost"
 docker exec "${name}" sh -ec 'test "$(stat -c %u:%g /data/state.db)" = 100:101; test "$(stat -c %a /data/config.yaml)" = 600'
 log "restored: config, user driver and health intact"

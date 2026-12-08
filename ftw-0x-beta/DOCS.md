@@ -91,12 +91,36 @@ log shows `Home Assistant's MQTT broker is core-mosquitto:1883`. In FTW,
 there wins. FTW Core reads the broker from the app from [srcfl/ftw#2096](https://github.com/srcfl/ftw/pull/2096) on;
 older FTW needs the broker typed under **Settings → Integrations**.
 
+## Your own drivers
+
+FTW ships drivers for many devices. To run your own Lua driver, or your own
+copy of a shipped one, put the `.lua` file in this app's `drivers` folder:
+
+1. Install the **Samba share**, **File editor** or **Studio Code Server** app.
+   File editor shows only Home Assistant's own configuration until you turn
+   off **Enforce basepath** in its configuration.
+2. Open `addon_configs`, then the folder whose name ends in `_ftw-0x-beta`,
+   then `drivers`. The app creates `drivers` when it starts.
+3. Copy the `.lua` file there and restart the FTW app.
+
+FTW reads this folder before its shipped drivers, so a file with the same
+name as a shipped driver replaces it. The folder is part of the app's Home
+Assistant backups. How to write a driver:
+[writing a driver](https://github.com/srcfl/ftw/blob/master/docs/writing-a-driver.md).
+
+Drivers used to live in the app's private `/data/drivers`, which Home
+Assistant's file apps cannot open. On its first start with this version the
+app moves them to this folder. It leaves an entry in place, and names it in
+the log, when it holds a link or when `drivers` already has a different file
+with that name.
+
 ## Updates and backup
 
 - Updates appear under **Settings → Updates**. Take a backup first if you want
   a way back. `ftw update` does not apply in the app.
-- Data (settings, history, pairing) lives in the app's `/data` and is in Home
-  Assistant backups. The app stops briefly during a backup (cold backup).
+- Data (settings, history, pairing) lives in the app's `/data`, and your own
+  drivers in its `addon_configs` folder. Both are in Home Assistant backups.
+  The app stops briefly during a backup (cold backup).
 - Restore the FTW app from **Settings → System → Backups**. This restores
   both its version and data. Keep other FTW instances stopped during restore.
 

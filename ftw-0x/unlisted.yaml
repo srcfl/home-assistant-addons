@@ -14,6 +14,12 @@ arch:
 host_network: true
 ingress: true
 ingress_port: 18099
+# This app's own folder, mounted at /config: custom drivers go in its drivers
+# folder (run.sh). Samba and the file editors show it as addon_configs/<slug>,
+# and it is part of the app's backups.
+map:
+  - type: addon_config
+    read_only: false
 # Supervisor defaults panel_admin to true. Keep FTW restricted to HA admins.
 panel_icon: mdi:solar-power-variant
 panel_title: FTW

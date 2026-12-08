@@ -7,7 +7,17 @@ readonly runtime_gid=101
 
 fail() { printf 'FTW data preparation stopped: %s\n' "$*" >&2; exit 1; }
 
-for dir in /data /data/drivers /data/driver-repository; do
+# Custom Lua drivers. Supervisor mounts this app's own config folder at /config
+# (addon_config in config.yaml). Samba, the File editor and Studio Code Server
+# show it as addon_configs/<slug>, and it is part of the app's backups. A
+# Docker run without that mount keeps them in /data/drivers.
+user_drivers=/data/drivers
+if awk '$5 == "/config" { found=1 } END { exit !found }' /proc/self/mountinfo; then
+  user_drivers=/config/drivers
+fi
+readonly user_drivers
+
+for dir in /data /data/drivers /data/driver-repository "${user_drivers}"; do
   [[ ! -L "${dir}" ]] || fail "${dir} must not be a link"
 done
 
@@ -35,8 +45,59 @@ find -P /data -maxdepth 1 -type f \( -name config.yaml -o -name '*.key' \
   -o -name applink.json -o -name '*.db' -o -name '*.db-wal' -o -name '*.db-shm' \) \
   -exec chmod 0600 -- {} +
 
+if [[ "${user_drivers}" != /data/drivers ]]; then
+  install -d -m 0750 "${user_drivers}"
+
+  # Custom drivers used to live in /data/drivers. Move each entry once. It is
+  # copied under a name Core never loads and then renamed, so an interrupted
+  # boot leaves no half-written driver. An entry that holds a link, or whose
+  # name is already taken by a different file, stays behind and is named in
+  # the log: Core no longer reads /data/drivers.
+  if [[ -d /data/drivers ]]; then
+    shopt -s dotglob nullglob
+    for entry in /data/drivers/*; do
+      name=${entry##*/}
+      target="${user_drivers}/${name}"
+      partial="${user_drivers}/.ftw-moving-${name}.partial"
+      rm -rf -- "${partial}"
+      if [[ -e "${target}" || -L "${target}" ]]; then
+        if diff -rq --no-dereference -- "${entry}" "${target}" >/dev/null 2>&1; then
+          rm -rf -- "${entry}"
+        else
+          printf 'FTW: left %s in place; %s already has a different one\n' "${entry}" "${user_drivers}" >&2
+        fi
+        continue
+      fi
+      if [[ -n "$(find -P "${entry}" \( -type l -o \( -type f -links +1 \) \) -printf x -quit)" ]]; then
+        printf 'FTW: left %s in place; it holds a link\n' "${entry}" >&2
+        continue
+      fi
+      if ! { cp -a -- "${entry}" "${partial}" && sync && mv -T -- "${partial}" "${target}"; }; then
+        rm -rf -- "${partial}"
+        printf 'FTW: could not move %s to %s\n' "${entry}" "${user_drivers}" >&2
+        continue
+      fi
+      rm -rf -- "${entry}"
+      printf 'FTW: moved custom driver %s to %s\n' "${name}" "${user_drivers}"
+    done
+    shopt -u dotglob nullglob
+    rmdir -- /data/drivers 2>/dev/null || true
+  fi
+
+  # Files added through Samba or an editor belong to root. Core reads them as
+  # its own user, and writes them when its driver editor keeps a change. The
+  # same refusals as the /data repair above apply before changing owners.
+  if ! awk -v dir="${user_drivers}" 'index($5, dir "/") == 1 { found=1 } END { exit found }' /proc/self/mountinfo; then
+    fail "${user_drivers} contains a nested mount"
+  fi
+  [[ -z "$(find -P "${user_drivers}" -xdev -type f -links +1 -printf x -quit)" ]] || \
+    fail "${user_drivers} contains a hard link"
+  find -P "${user_drivers}" -xdev -exec chown --no-dereference -- "${runtime_uid}:${runtime_gid}" {} +
+  find -P "${user_drivers}" -xdev ! -type l -exec chmod u+rwX -- {} +
+fi
+
 install -d -o "${runtime_uid}" -g "${runtime_gid}" -m 0750 \
-  /data /data/drivers /data/driver-repository
+  /data "${user_drivers}" /data/driver-repository
 
 # These values also exist in config.yaml and the image. Export them here so an
 # injected environment cannot turn self-update on or make Core present itself
@@ -93,7 +154,7 @@ setpriv --reuid="${runtime_uid}" --regid="${runtime_gid}" --clear-groups -- \
   -config /data/config.yaml \
   -web /app/web \
   -drivers /app/drivers \
-  -user-drivers /data/drivers &
+  -user-drivers "${user_drivers}" &
 core_pid=$!
 if [[ -n "$stop_signal" ]]; then
   forward_core_signal "$stop_signal"

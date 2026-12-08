@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Add optional pairing for a separate, isolated Core repair worker.
+- Show a structured boot observation in the app log when FTW exits with an observed failure.
 
 ## 0.182.0-beta.1
 

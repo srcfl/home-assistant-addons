@@ -114,10 +114,14 @@ def qemu_command(folder):
 def new_job_disks(folder, job):
     inputs = folder / "inputs"
     inputs.mkdir()
-    (inputs / "patch").write_bytes(job.patch)
-    (inputs / "base").write_text(job.base)
-    (inputs / "suite").write_text(job.suite)
-    (inputs / "base.tar").touch()  # Bind target for the guest's pristine archive.
+    inputs.chmod(0o755)
+    sources = {"patch": job.patch, "base": job.base.encode(), "suite": job.suite.encode(), "base.tar": b""}
+    for name, value in sources.items():
+        path = inputs / name
+        path.write_bytes(value)
+        # mke2fs copies the mode. Allow the guest's unprivileged user to
+        # read this disk even though the controller uses a private umask.
+        path.chmod(0o444)
     disk = folder / "input.ext4"
     with disk.open("wb") as stream:
         stream.truncate(4 * 1024 * 1024)
@@ -333,8 +337,8 @@ def load_certificate():
         with tempfile.TemporaryDirectory(dir=STATE) as folder:
             temp = Path(folder)
             subprocess.run(
-                ["/usr/bin/openssl", "req", "-x509", "-newkey", "ec",
-                 "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "3650",
+                ["/usr/bin/openssl", "req", "-x509", "-newkey", "rsa:2048",
+                 "-nodes", "-sha256", "-days", "3650",
                  "-subj", "/CN=FTW Core repair lab", "-keyout", str(temp / "key"),
                  "-out", str(temp / "cert")],
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -346,7 +350,7 @@ def load_certificate():
     pem = bundle.read_text().split("-----END CERTIFICATE-----", 1)[0] + "-----END CERTIFICATE-----"
     fingerprint = hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest()
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.minimum_version = ssl.TLSVersion.TLSv1_3
     context.load_cert_chain(bundle)
     return context, fingerprint
 

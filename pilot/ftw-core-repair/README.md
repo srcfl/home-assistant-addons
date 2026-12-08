@@ -13,6 +13,11 @@ Home Assistant Protection Mode enabled.
 
 ## Try it on a test Home Assistant
 
+Use a Core test build containing [the Core repair changes](https://github.com/srcfl/ftw/pull/2215)
+and an FTW test app with the worker settings below. Both must match the
+companion's prepared Core source. The published v0.182.0-beta.1 app needs
+the new Core and app builds for this pilot.
+
 1. Copy this folder into your local Home Assistant apps folder and rename
    `unlisted.yaml` to `config.yaml`. Reload the local app list. Select
    **FTW Core repair lab**.
@@ -27,9 +32,9 @@ Home Assistant Protection Mode enabled.
 4. Ask a connected assistant with the Core repair tool to stage a patch.
    Review the exact base, patch and test suite in FTW before starting the job.
 
-The initial worker image is built for Core v0.182.0-beta.1 at
-`feae28e39b47057f6a5c8ebaa75244c71728f120`. The app and the companion
-must agree on the prepared source commit. The guest has two virtual CPUs
+The pilot image prepares Core commit
+`885ff7aceaf25a68dd3f333adfea4ef54a09c39a`. The app and companion
+must agree on that source commit. The guest has two virtual CPUs
 and 2.5 GiB of RAM. The companion needs at least 3 GiB available before it
 starts a job and runs only one job at a time. A job that
 loses its connection or reaches the worker time limit stops and clears its

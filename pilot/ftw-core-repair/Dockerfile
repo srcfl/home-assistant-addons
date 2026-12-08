@@ -2,7 +2,7 @@
 FROM docker.io/library/golang:1.26-bookworm@sha256:ea47ee45f1284d60f9cc09cb2c3bb4f508c256b640bd8bb30342ff13d1adcb52 AS guest
 ARG TARGETARCH=arm64
 # Keep the boot inputs and the trusted patch validator tied to reviewed commits.
-ARG CORE_BASE=feae28e39b47057f6a5c8ebaa75244c71728f120
+ARG CORE_BASE=885ff7aceaf25a68dd3f333adfea4ef54a09c39a
 ARG REPAIR_WORKER=5e96b6421e942675d1bec336d7752d1c5c33e9f3
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "linux-image-${TARGETARCH}" initramfs-tools e2fsprogs jq util-linux busybox-static \
@@ -25,8 +25,12 @@ RUN set -eu; \
       git -C /tmp/drivers show "$revision:drivers/lua/$name.lua" > "/trusted/base/drivers/$name.lua"; \
     done; \
     export GOMODCACHE=/opt/ftw-deps GOENV=off GOWORK=off GOTOOLCHAIN=local; \
-    (cd /trusted/base/go && go mod download all && go mod verify && cd protocol && go mod download all && go mod verify); \
-    rm -rf /tmp/core /tmp/drivers
+    cp -R /trusted/base/go /tmp/dependencies; \
+    (cd /tmp/dependencies && go mod download all && go mod verify && cd protocol && go mod download all && go mod verify); \
+    for lock in go/go.mod go/go.sum go/protocol/go.mod go/protocol/go.sum; do \
+      tar -xOf /trusted/base.tar "$lock" | cmp - "/trusted/base/$lock"; \
+    done; \
+    rm -rf /tmp/core /tmp/drivers /tmp/dependencies
 COPY guest-init.sh /usr/local/bin/repair-init
 RUN set -eu; \
     chmod 0555 /usr/local/bin/repair-init; \

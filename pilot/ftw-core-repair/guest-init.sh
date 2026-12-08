@@ -13,6 +13,13 @@ mount -o ro,nosuid,nodev,noexec /dev/vdb /input
 chmod 0600 /dev/vdc
 trap '/bin/busybox poweroff -f' EXIT
 
+# Give the fixed tests localhost sockets without attaching a virtual NIC.
+[[ -d /sys/class/net/lo ]] || mount -t sysfs -o ro,nosuid,nodev,noexec none /sys
+interfaces=(/sys/class/net/*)
+[[ ${#interfaces[@]} = 1 && ${interfaces[0]} = /sys/class/net/lo ]]
+/bin/busybox ip link set dev lo up
+/bin/busybox ip addr show dev lo | grep -F 'inet 127.0.0.1/8' >/dev/null
+
 begin_phase() {
     local uid=$1
     shift

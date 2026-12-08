@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.186.0-beta.1
 
+- Update FTW to [v0.186.0-beta.1](https://github.com/srcfl/ftw/releases/tag/v0.186.0-beta.1).
 - Keep your own drivers in the app's `addon_configs` folder, which Samba, the File editor and Studio Code Server can open. The app moves drivers from its private `/data/drivers` there on first start.
 
 ## 0.185.0-beta.1

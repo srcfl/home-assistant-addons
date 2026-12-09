@@ -112,63 +112,12 @@ export FTW_HA_INGRESS=1
 source /usr/local/bin/mqtt-service.sh
 export_home_assistant_mqtt
 
-record_core_exit() {
-  local status=$1 release observed report
-  # Shell wait encodes signals above 128 and launch errors as 126 or 127.
-  # Only report observed nonzero process exits below those ranges.
-  (( status > 0 && status <= 125 )) || return 0
-  release=$(jq -er '.version | strings | select(test("^v[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}(-beta\\.[0-9]{1,6})?$"))' \
-    /app/release-version.json 2>/dev/null) || return 0
-  observed=$(date -u '+%Y-%m-%dT%H:%M:%SZ') || return 0
-  report=$(jq -cn --arg release "$release" --arg observed "$observed" --argjson exit "$status" \
-    '{schema:1,platform:"home_assistant",kind:"process_exit",release:$release,observed_at:$observed,exit_code:$exit}') || return 0
-  printf 'FTW_BOOT_INCIDENT %s\n' "$report" >&2
-  # Write as the service account. /data belongs to that account.
-  # shellcheck disable=SC2016
-  if ! setpriv --reuid="${runtime_uid}" --regid="${runtime_gid}" --clear-groups -- /bin/bash -ceu '
-    umask 077
-    receipt=$(mktemp /data/.boot-incident-XXXXXX)
-    trap "rm -f -- \"\$receipt\"" EXIT
-    printf "%s\n" "$1" > "$receipt"
-    sync "$receipt"
-    mv -fT -- "$receipt" /data/boot-incident.json
-    sync /data
-  ' ftw-boot-incident "$report"; then
-    printf 'FTW could not save the local boot observation.\n' >&2
-  fi
-}
+# Betas 0.183 to 0.186 kept a boot observation here. Nothing reads it now.
+rm -f -- /data/boot-incident.json /data/.boot-incident-*
 
-core_pid=
-stop_signal=
-forward_core_signal() {
-  stop_signal=$1
-  if [[ -n "$core_pid" ]]; then
-    kill -s "$stop_signal" "$core_pid" 2>/dev/null || true
-  fi
-}
-trap 'forward_core_signal TERM' TERM
-trap 'forward_core_signal INT' INT
-
-setpriv --reuid="${runtime_uid}" --regid="${runtime_gid}" --clear-groups -- \
+exec setpriv --reuid="${runtime_uid}" --regid="${runtime_gid}" --clear-groups -- \
   /app/ftw \
   -config /data/config.yaml \
   -web /app/web \
   -drivers /app/drivers \
-  -user-drivers "${user_drivers}" &
-core_pid=$!
-if [[ -n "$stop_signal" ]]; then
-  forward_core_signal "$stop_signal"
-fi
-
-status=0
-wait "$core_pid" || status=$?
-if [[ -n "$stop_signal" ]]; then
-  # Bash can interrupt wait when it forwards the stop. Give Core its exit.
-  if kill -0 "$core_pid" 2>/dev/null; then
-    status=0
-    wait "$core_pid" || status=$?
-  fi
-else
-  record_core_exit "$status"
-fi
-exit "$status"
+  -user-drivers "${user_drivers}"

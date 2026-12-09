@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Stop writing a boot observation to the app log and `/data`. FTW no longer reads it, and the app deletes the old file.
+
 ## 0.187.0-beta.1
 
 - Update FTW to [v0.187.0-beta.1](https://github.com/srcfl/ftw/releases/tag/v0.187.0-beta.1).

@@ -56,24 +56,14 @@ docker run --rm --network none --mount type=tmpfs,destination=/data/nested \
 '
 log "restore repair refuses links and nested mounts"
 
-# Run the real Supervisor wrapper with a fixture Core that exits. The raw
-# fixture log must stay outside the one structured observation.
+# A fixture Core that exits at once, so the steps below test run.sh's
+# preparation without starting FTW. run.sh execs Core, so exit 23 reaches
+# the test unchanged.
 cat > "${tmp}/core-exit" <<'CORE'
 #!/bin/sh
-echo 'test fixture path /private/sample-token' >&2
 exit 23
 CORE
 chmod 0555 "${tmp}/core-exit"
-status=0
-logs="$(docker run --rm --init --network none \
-  --mount "type=bind,source=${tmp}/core-exit,target=/app/ftw,readonly" "${image}" 2>&1)" || status=$?
-[[ "${status}" == 23 ]] || fail "wrapper did not preserve the Core exit status"
-observation="$(sed -n 's/^FTW_BOOT_INCIDENT //p' <<<"${logs}")"
-tag="$(docker run --rm --network none --entrypoint jq "${image}" -er '.version' /app/release-version.json)"
-jq -e --arg tag "${tag}" '.schema == 1 and .platform == "home_assistant" and .kind == "process_exit"
-  and .release == $tag and .exit_code == 23 and (keys | length == 6)' <<<"${observation}" >/dev/null \
-  || fail "missing or unexpected boot observation"
-log "Core exit emits only the typed observation"
 
 # With Supervisor's addon_config mount at /config, custom drivers move from
 # /data/drivers into /config/drivers once, without overwriting or following.
@@ -85,8 +75,10 @@ docker run --rm --network none --mount type=tmpfs,destination=/config   --mount 
   echo "-- old" >/data/drivers/clash.lua; echo "-- new" >/config/drivers/clash.lua
   echo "-- added by samba" >/config/drivers/samba.lua
   ln -s /etc/hostname /data/drivers/linked.lua
+  echo "{}" >/data/boot-incident.json
   status=0; /usr/local/bin/run.sh 2>/tmp/error || status=$?
   test "$status" = 23
+  test ! -e /data/boot-incident.json
   grep -Fxq -- "-- moved" /config/drivers/moved.lua; test ! -e /data/drivers/moved.lua
   grep -Fxq -- "-- draft" /config/drivers/.ftw-draft/record.json
   test ! -e /data/drivers/same.lua
@@ -104,7 +96,7 @@ docker run --rm --network none --mount type=tmpfs,destination=/config   --entryp
   if /usr/local/bin/run.sh 2>/tmp/error; then exit 1; fi
   grep -q "/config/drivers must not be a link" /tmp/error
 '
-log "custom drivers move to /config/drivers once, without overwriting or following links"
+log "custom drivers move to /config/drivers once, without overwriting or following links; old boot record removed"
 
 run() {
   local -a docker_args

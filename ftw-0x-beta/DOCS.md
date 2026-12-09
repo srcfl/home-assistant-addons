@@ -136,11 +136,3 @@ with that name.
 Report app issues [here](https://github.com/srcfl/home-assistant-addons/issues),
 FTW issues [here](https://github.com/srcfl/ftw/issues), or ask in
 [Discord](https://discord.gg/UK2ygPBu8N) with the app log.
-
-## Read a boot observation when FTW is unavailable
-
-In Home Assistant, open **Settings → Apps → FTW → Log**. If FTW exited with
-an observed failure, the line beginning with `FTW_BOOT_INCIDENT` records
-the release, the time and the exit code. This line is kept locally and
-can be saved and shared with a report. A normal stop or an interruption
-without an observed exit does not create that line.

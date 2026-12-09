@@ -56,25 +56,6 @@ docker run --rm --network none --mount type=tmpfs,destination=/data/nested \
 '
 log "restore repair refuses links and nested mounts"
 
-# Run the real Supervisor wrapper with a fixture Core that exits. The raw
-# fixture log must stay outside the one structured observation.
-cat > "${tmp}/core-exit" <<'CORE'
-#!/bin/sh
-echo 'test fixture path /private/sample-token' >&2
-exit 23
-CORE
-chmod 0555 "${tmp}/core-exit"
-status=0
-logs="$(docker run --rm --init --network none \
-  --mount "type=bind,source=${tmp}/core-exit,target=/app/ftw,readonly" "${image}" 2>&1)" || status=$?
-[[ "${status}" == 23 ]] || fail "wrapper did not preserve the Core exit status"
-observation="$(sed -n 's/^FTW_BOOT_INCIDENT //p' <<<"${logs}")"
-tag="$(docker run --rm --network none --entrypoint jq "${image}" -er '.version' /app/release-version.json)"
-jq -e --arg tag "${tag}" '.schema == 1 and .platform == "home_assistant" and .kind == "process_exit"
-  and .release == $tag and .exit_code == 23 and (keys | length == 6)' <<<"${observation}" >/dev/null \
-  || fail "missing or unexpected boot observation"
-log "Core exit emits only the typed observation"
-
 # With Supervisor's addon_config mount at /config, custom drivers move from
 # /data/drivers into /config/drivers once, without overwriting or following.
 docker run --rm --network none --mount type=tmpfs,destination=/config   --mount "type=bind,source=${tmp}/core-exit,target=/app/ftw,readonly"   --entrypoint bash "${image}" -ceu '

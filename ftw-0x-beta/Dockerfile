@@ -10,9 +10,9 @@ FROM docker.io/library/debian:trixie-slim
 ARG BUILD_ARCH
 ARG BUILD_VERSION=0.0.0-dev
 # Pins written by scripts/native_pin.py from ftw-native-release.json.
-ARG FTW_VERSION=v0.188.1-beta.1
-ARG FTW_SHA256_AMD64=ebd0858be88fefa74170086d7b8a45cad3e5c7e7dc1a501f067c1338f7cd9027
-ARG FTW_SHA256_ARM64=9f66bd23260eff296854502be027e1b17b61166a0b1953a8755f0ca9d23dd269
+ARG FTW_VERSION=v0.189.0-beta.1
+ARG FTW_SHA256_AMD64=e76d69bf528ddd6b09c5c14ac82278537f5863b6bfce5ee8a378d971a8b8154b
+ARG FTW_SHA256_ARM64=33ece0ec91cf8edae22ce5881d7bfa4d91f199de7c734c7a696cbdc16f421c28
 
 # ca-certificates/curl fetch the package; tzdata keeps plan windows right;
 # wget is what healthcheck.sh uses; setpriv (util-linux) drops to uid 100;

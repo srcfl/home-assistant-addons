@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.192.0-beta.1
+
+- Update FTW to [v0.192.0-beta.1](https://github.com/srcfl/ftw/releases/tag/v0.192.0-beta.1).
+
 ## 0.191.0-beta.1
 
 - Update FTW to [v0.191.0-beta.1](https://github.com/srcfl/ftw/releases/tag/v0.191.0-beta.1).

@@ -93,19 +93,50 @@ older FTW needs the broker typed under **Settings → Integrations**.
 
 ## Your own drivers
 
-FTW ships drivers for many devices. To run your own Lua driver, or your own
-copy of a shipped one, put the `.lua` file in this app's `drivers` folder:
+FTW ships drivers for many devices. You can add your own Lua driver, or your
+own copy of a shipped one. FTW's web UI has no file upload: you copy the file
+into this app's `drivers` folder with one of Home Assistant's file apps.
 
-1. Install the **Samba share**, **File editor** or **Studio Code Server** app.
+### Upload a driver
+
+1. Start the FTW app once. It creates the `drivers` folder when it starts.
+2. Install the **Samba share**, **File editor** or **Studio Code Server** app.
    File editor shows only Home Assistant's own configuration until you turn
    off **Enforce basepath** in its configuration.
-2. Open `addon_configs`, then the folder whose name ends in `_ftw-0x-beta`,
-   then `drivers`. The app creates `drivers` when it starts.
-3. Copy the `.lua` file there and restart the FTW app.
+3. Open `addon_configs`, then the folder whose name ends in `_ftw-0x-beta`,
+   then `drivers`. Over Samba that is
+   `\\<your Home Assistant>\addon_configs\<…>_ftw-0x-beta\drivers`.
+4. Copy the `.lua` file there. The name must end in `.lua`, and the file
+   must declare a `DRIVER = { … }` table with an `id` and a `name`.
+   FTW skips any other file without saying so.
+5. Restart the FTW app from its **Info** tab.
+6. In FTW, open **Settings → Devices**. Your driver is listed under
+   **Add from catalog**, marked **your own file**. Add a device with it as
+   with any shipped driver.
 
-FTW reads this folder before its shipped drivers, so a file with the same
-name as a shipped driver replaces it. The folder is part of the app's Home
-Assistant backups. How to write a driver:
+FTW does not watch the folder. Restart the app after you add, change or
+remove a file that a device uses.
+
+### Replace a shipped driver
+
+FTW looks for a driver in this folder first, then in the driver versions you
+chose, then among its own. A file with the same name as a shipped driver, for
+example `sungrow.lua`, therefore replaces that driver for every device that
+uses it. FTW updates never overwrite it. To go back, choose **Use FTW's
+v… instead** under the device's driver versions, or delete your file and
+restart the app.
+
+### Edit a driver in FTW
+
+Under **Settings → Devices**, choose **Source** on a device's driver, then
+**Edit and try**. A draft runs for the minutes you pick and then reverts by
+itself. **Keep it** saves the draft as your own file in this same `drivers`
+folder. FTW keeps drafts in a hidden `.ftw-draft` folder there; leave it in
+place.
+
+Everything in `drivers`, including the edits you keep, is part of the app's
+Home Assistant backups and comes back when you restore the app. How to write
+a driver:
 [writing a driver](https://github.com/srcfl/ftw/blob/master/docs/writing-a-driver.md).
 
 Drivers used to live in the app's private `/data/drivers`, which Home
@@ -118,11 +149,40 @@ with that name.
 
 - Updates appear under **Settings → Updates**. Take a backup first if you want
   a way back. `ftw update` does not apply in the app.
-- Data (settings, history, pairing) lives in the app's `/data`, and your own
-  drivers in its `addon_configs` folder. Both are in Home Assistant backups.
-  The app stops briefly during a backup (cold backup).
-- Restore the FTW app from **Settings → System → Backups**. This restores
-  both its version and data. Keep other FTW instances stopped during restore.
+
+### Back up FTW
+
+FTW's settings, history, pairing and keys live in the app's `/data`, and your
+own drivers in its `addon_configs` folder. A Home Assistant backup that
+includes the FTW (beta) app carries both. FTW's own `ftw backup` command
+is not used in the app.
+
+1. Open **Settings → System → Backups** and choose **Backup now**.
+2. Back up everything, or make a manual backup with the **FTW (beta)** app
+   selected among the apps.
+3. FTW stops for a moment while Home Assistant copies it (cold backup), so its
+   databases are copied whole. It starts again by itself.
+4. Keep a copy somewhere other than this Home Assistant: download the backup,
+   or let Home Assistant also store backups on network storage or Home
+   Assistant Cloud. A backup on the same disk is lost with that disk.
+5. Keep Home Assistant's backup encryption key safe, for example its
+   emergency kit from the backup settings. A backup cannot be restored
+   without it.
+
+Automatic backups in Home Assistant's backup settings include FTW when they
+back up all apps, or when the FTW (beta) app is among the ones you chose.
+
+### Restore FTW
+
+1. Stop any other FTW that controls this home.
+2. Open **Settings → System → Backups**, choose the backup and restore it,
+   either whole or only the **FTW (beta)** app.
+3. Home Assistant puts back the app version from the backup with its data and
+   your drivers, and starts it if it was running when the backup was taken.
+   On that start the app gives the restored files back to FTW's own user;
+   the log may show `FTW: restored data ownership to 100:101`.
+4. Open FTW and check that your devices show live values. A newer app version
+   than the backup's is offered again under **Settings → Updates**.
 
 ## Troubleshooting
 
@@ -130,6 +190,7 @@ with that name.
 |---|---|
 | Not in the store | Check the repository URL; **⋮ → Check for updates**; reload. |
 | Install fails | **Settings → System → Logs → Supervisor**. On a download error, check that Home Assistant can reach `ghcr.io`, then try again. |
+| Your driver is not under **Add from catalog** | The file must be in the app's `drivers` folder, end in `.lua` and declare a `DRIVER = { … }` table with an `id` and a `name`. Restart the app after copying it. |
 | Web UI does not open | Read the app log. Open it through HA. Ingress port 18099 must be free. |
 | FTW app says the box is too old | You run the old 3.x app; install **FTW (beta)** version 0.x from this repository. |
 

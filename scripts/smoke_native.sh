@@ -5,8 +5,9 @@
 #   Supervisor-addressed ingress, /data volume with options.json, Docker init, uid 100:101,
 #   setup wizard healthy, valid config -> /api/health, restart persistence,
 #   custom drivers in the addon_config folder at /config, moved there from
-#   /data/drivers, cold backup (stop, tar /data and /config, restore into
-#   fresh volumes), Core death
+#   /data/drivers and loaded by Core (one replacing a shipped driver), cold
+#   backup (stop, tar /data and /config, restore into fresh volumes, Core
+#   loads the restored drivers), Core death
 #   ends the container. Supervisor here offers no MQTT broker, so the
 #   broker lookup must fail and Core must start anyway.
 set -Eeuo pipefail
@@ -166,12 +167,26 @@ api:
   port: 8080
 Y
 '
-# A driver added through Samba or the File editor belongs to root.
-docker exec "${name}" sh -c 'echo "-- user marker" >/config/drivers/custom.lua'
+# Drivers added through Samba or the File editor belong to root: a new one,
+# and one with a shipped driver's file name, which must replace that driver.
+docker exec "${name}" sh -ec '
+  { echo "-- user marker"; sed -e "s/id = \"sdm630\"/id = \"ha_smoke_meter\"/" \
+    -e "s/name = \"Eastron SDM630 meter\"/name = \"HA smoke meter\"/" /app/drivers/sdm630.lua; } \
+    >/config/drivers/custom.lua
+  sed "s/version = \"[^\"]*\"/version = \"99.0.0\"/" /app/drivers/sdm630.lua >/config/drivers/sdm630.lua
+'
 docker restart -t 30 "${name}" >/dev/null; healthy
 [[ "$(http /api/health)" == 200 ]] || fail "/api/health after config"
 docker exec "${name}" sh -ec 'test "$(stat -c %u:%g /config/drivers/custom.lua)" = 100:101'
-log "configured Core: /api/health -> 200"
+# Core must list both from /config/drivers, the first before its own driver.
+custom_drivers_loaded() {
+  request /api/drivers/catalog | docker exec -i "${proxy}" jq -e '
+    any(.entries[]; .id == "ha_smoke_meter" and .source == "local" and .filename == "custom.lua")
+    and ([.entries[] | select(.filename == "sdm630.lua")] | length == 1
+      and .[0].source == "local" and .[0].version == "99.0.0")' >/dev/null
+}
+custom_drivers_loaded || fail "Core did not load the drivers in /config/drivers"
+log "configured Core: /api/health -> 200; custom drivers in /config/drivers loaded, one replacing a shipped driver"
 # Exercise the shipped worker as the same unprivileged user as Core.
 worker=$(docker exec -u 100:101 "${name}" sh -c 'printf '\''{"type":"handshake"}\n'\'' | /app/optimizer/native/bundle/ftw-solver-linux-$(dpkg --print-architecture)')
 [[ "${worker}" == *'"protocol_version":1'* ]] || fail "Energyplan handshake: ${worker}"
@@ -209,9 +224,10 @@ run "${vol2}" "${cfg2}"; healthy
 [[ "$(http /api/health)" == 200 ]] || fail "/api/health after restore"
 docker exec "${name}" grep -Fxq -- '-- user marker' /config/drivers/custom.lua || fail "user driver lost"
 docker exec "${name}" sh -ec 'test "$(stat -c %u:%g /config/drivers/custom.lua)" = 100:101' || fail "restored driver owner"
+custom_drivers_loaded || fail "Core did not load the restored custom drivers"
 docker exec "${name}" grep -q 'HA smoke' /data/config.yaml || fail "config lost"
 docker exec "${name}" sh -ec 'test "$(stat -c %u:%g /data/state.db)" = 100:101; test "$(stat -c %a /data/config.yaml)" = 600'
-log "restored: config, user driver and health intact"
+log "restored: config, custom drivers (loaded by Core) and health intact"
 
 pid="$(docker exec "${name}" sh -c 'for p in /proc/[0-9]*; do [ "$p" = "/proc/$$" ] && continue; tr "\\0" " " <$p/cmdline 2>/dev/null | grep -q -- "/app/ftw -config" && basename $p; done; true' | awk 'NR==1')"
 [[ "${pid}" =~ ^[0-9]+$ ]] || fail "Core PID not found"

@@ -150,12 +150,40 @@ with that name.
 - Updates appear under **Settings → Updates**, once per FTW stable release.
   Take a backup first if you want a way back. `ftw update` does not apply in
   the app.
-- Data (settings, history, pairing) lives in the app's `/data`, and your own
-  drivers in its `addon_configs` folder. Both are in Home Assistant backups,
-  full or partial, as long as the backup includes the FTW app. The app stops
-  briefly during a backup (cold backup), so its databases are copied whole.
-- Restore the FTW app from **Settings → System → Backups**. This restores
-  both its version and data. Keep other FTW instances stopped during restore.
+
+### Back up FTW
+
+FTW's settings, history, pairing and keys live in the app's `/data`, and your
+own drivers in its `addon_configs` folder. A Home Assistant backup that
+includes the FTW app carries both. FTW's own `ftw backup` command is not
+used in the app.
+
+1. Open **Settings → System → Backups** and choose **Backup now**.
+2. Back up everything, or make a manual backup with the **FTW** app
+   selected among the apps.
+3. FTW stops for a moment while Home Assistant copies it (cold backup), so its
+   databases are copied whole. It starts again by itself.
+4. Keep a copy somewhere other than this Home Assistant: download the backup,
+   or let Home Assistant also store backups on network storage or Home
+   Assistant Cloud. A backup on the same disk is lost with that disk.
+5. Keep Home Assistant's backup encryption key safe, for example its
+   emergency kit from the backup settings. A backup cannot be restored
+   without it.
+
+Automatic backups in Home Assistant's backup settings include FTW when they
+back up all apps, or when the FTW app is among the ones you chose.
+
+### Restore FTW
+
+1. Stop any other FTW that controls this home.
+2. Open **Settings → System → Backups**, choose the backup and restore it,
+   either whole or only the **FTW** app.
+3. Home Assistant puts back the app version from the backup with its data and
+   your drivers, and starts it if it was running when the backup was taken.
+   On that start the app gives the restored files back to FTW's own user;
+   the log may show `FTW: restored data ownership to 100:101`.
+4. Open FTW and check that your devices show live values. A newer app version
+   than the backup's is offered again under **Settings → Updates**.
 
 ## Troubleshooting
 
